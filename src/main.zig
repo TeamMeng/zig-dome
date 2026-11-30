@@ -1,36 +1,76 @@
 const std = @import("std");
 
-const file_name = "hello.txt";
+const Io = std.Io;
+const Stream = Io.net.Stream;
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
-    const allocator = init.gpa;
 
-    try writeFile(io);
+    const address = try std.Io.net.IpAddress.parse(
+        "127.0.0.1",
+        8080,
+    );
 
-    const contents = try readFile(io, allocator);
-    defer allocator.free(contents);
-
-    std.debug.print("{s}", .{contents});
-}
-
-fn writeFile(io: std.Io) !void {
-    const file = try std.Io.Dir.cwd().createFile(
+    var listener = try address.listen(
         io,
-        file_name,
+        .{ .reuse_address = true },
+    );
+    defer listener.deinit(io);
+
+    std.debug.print(
+        "HTTP Server already start: 127.0.0.1:8080\n",
         .{},
     );
-    defer file.close(io);
 
-    try file.writeStreamingAll(io, "Hello, Zig\n");
-    try file.writeStreamingAll(io, "This is my first file\n");
+    std.debug.print(
+        "Waiting client connecting...\n",
+        .{},
+    );
+
+    while (true) {
+        const stream = try listener.accept(io);
+
+        handleConnection(io, stream) catch |err| {
+            std.debug.print("handle client failed: {s}\n", .{
+                @errorName(err),
+            });
+        };
+    }
 }
 
-fn readFile(io: std.Io, allocator: std.mem.Allocator) ![]u8 {
-    return try std.Io.Dir.cwd().readFileAlloc(
-        io,
-        file_name,
-        allocator,
-        .limited(1024 * 1024),
+fn handleConnection(io: Io, stream: Stream) !void {
+    defer stream.close(io);
+
+    var read_buffer: [4096]u8 = undefined;
+    var write_buffer: [4096]u8 = undefined;
+
+    var stream_reader = stream.reader(io, &read_buffer);
+    var stream_writer = stream.writer(io, &write_buffer);
+
+    var http_server = std.http.Server.init(
+        &stream_reader.interface,
+        &stream_writer.interface,
+    );
+
+    var request = http_server.receiveHead() catch |err| {
+        std.debug.print(
+            "Read HTTP request failed: {s}\n",
+            .{@errorName(err)},
+        );
+        return;
+    };
+
+    try request.respond(
+        "Hello from Zig!",
+        .{
+            .status = .ok,
+            .keep_alive = false,
+            .extra_headers = &.{
+                .{
+                    .name = "content-type",
+                    .value = "text/plain; charset=utf=8",
+                },
+            },
+        },
     );
 }

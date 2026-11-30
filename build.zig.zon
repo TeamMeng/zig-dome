@@ -51,9 +51,13 @@
             .url = "git+https://github.com/karlseguin/http.zig?ref=master#8aeb4e522b122fd2d9ba6731480b5d3878d2845f",
             .hash = "httpz-0.0.0-PNVzrPoWCQDh-mpVLlE6Ryjobya3u-oDwOTq0aoQHdms",
         },
+        // Pinned past commit d7832be ("pin translate-c version"): earlier pg
+        // commits declare a translate-c dependency on the moving `zig-0.17.x`
+        // branch, so the manifest hash no longer matches what the branch serves.
+        // d7832be pins translate-c to an immutable commit instead.
         .pg = .{
-            .url = "git+https://github.com/karlseguin/pg.zig?ref=master#1ca2d58d412af038254da5a67882c5b68977c34a",
-            .hash = "pg-0.0.0-Wp_7gY0XBwAT4SpnVT7CjXE5IbUUWMpUy10L_BkyPeg9",
+            .url = "git+https://github.com/karlseguin/pg.zig?ref=master#d7832be453d4d34f6824c32eda6a256d0d50b79d",
+            .hash = "pg-0.0.0-Wp_7gbsXBwDeqybo2lMmbQTSzsice624Lew3SUYIK7lA",
         },
     },
     .paths = .{
