@@ -2,6 +2,7 @@ const std = @import("std");
 
 const Io = std.Io;
 const Stream = Io.net.Stream;
+const http = std.http;
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
@@ -60,17 +61,73 @@ fn handleConnection(io: Io, stream: Stream) !void {
         return;
     };
 
-    try request.respond(
-        "Hello from Zig!",
-        .{
-            .status = .ok,
-            .keep_alive = false,
-            .extra_headers = &.{
-                .{
-                    .name = "content-type",
-                    .value = "text/plain; charset=utf=8",
-                },
-            },
+    std.debug.print("\n========== HTTP Request ==========\n", .{});
+
+    std.debug.print(
+        "Method: {s}\n",
+        .{@tagName(request.head.method)},
+    );
+
+    std.debug.print(
+        "Target: {s}\n",
+        .{request.head.target},
+    );
+
+    std.debug.print(
+        "Version: {s}\n",
+        .{@tagName(request.head.version)},
+    );
+
+    std.debug.print("Headers: \n", .{});
+
+    var headers = request.iterateHeaders();
+
+    while (headers.next()) |header| {
+        std.debug.print(
+            "  {s}: {s}\n",
+            .{ header.name, header.value },
+        );
+    }
+
+    const body: []const u8 = switch (request.head.method) {
+        .GET => blk: {
+            if (std.mem.eql(u8, request.head.target, "/")) {
+                break :blk "Welcome to Zig HTTP Server!";
+            }
+
+            if (std.mem.eql(u8, request.head.target, "/hello")) {
+                break :blk "Hello from Zig Server!";
+            }
+
+            break :blk "Not Found";
         },
+        else => "Method Not Allowed",
+    };
+
+    const status: http.Status = switch (request.head.method) {
+        .GET => if (std.mem.eql(u8, request.head.target, "/") or
+            std.mem.eql(u8, request.head.target, "/hello")) .ok else .not_found,
+        else => .method_not_allowed,
+    };
+
+    const response_headers = [_]http.Header{
+        .{
+            .name = "content-type",
+            .value = "text/plain; charset=utf-8",
+        },
+    };
+
+    try request.respond(
+        body,
+        .{
+            .status = status,
+            .keep_alive = false,
+            .extra_headers = &response_headers,
+        },
+    );
+
+    std.debug.print(
+        "Response status: {d}\n",
+        .{@backingInt(status)},
     );
 }
