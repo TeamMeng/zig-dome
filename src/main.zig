@@ -131,13 +131,18 @@ fn sendResponse(
 }
 
 pub fn dispathc(request: *std.http.Server.Request) !void {
-    // 去掉 query string，只比较 path
-    const target = std.mem.sliceTo(request.head.target, '?');
+    var path_exists = false;
 
     for (router) |route| {
-        if (!std.mem.eql(u8, target, route.path)) {
+        if (!std.mem.eql(
+            u8,
+            request.head.target,
+            route.path,
+        )) {
             continue;
         }
+
+        path_exists = true;
 
         if (request.head.method == route.method) {
             return sendResponse(
@@ -147,17 +152,17 @@ pub fn dispathc(request: *std.http.Server.Request) !void {
                 null,
             );
         }
+    }
 
-        // 路径存在但方法不匹配：405 Method Not Allowed，并带上 Allow 头
+    if (path_exists) {
         return sendResponse(
             request,
             .method_not_allowed,
             "405 Method Not Allowed",
-            @tagName(route.method),
+            "GET",
         );
     }
 
-    // 没有任何路由匹配：必须回复 404，否则客户端只能看到连接被关闭
     return sendResponse(
         request,
         .not_found,
