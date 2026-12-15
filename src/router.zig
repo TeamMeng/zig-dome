@@ -189,7 +189,7 @@ fn sendResponse(
     allow: ?[]const u8,
 ) !void {
     const content_type: std.http.Header = .{
-        .name = "content-type",
+        .name = "Content-type",
         .value = "text/plain; charset=utf-8",
     };
 
@@ -235,7 +235,7 @@ fn sendJsonResponse(
 
     const headers = [_]std.http.Header{
         .{
-            .name = "Content_type",
+            .name = "Content-type",
             .value = "application/json; charset=utf-8",
         },
     };
