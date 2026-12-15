@@ -4,8 +4,10 @@ const router = @import("router.zig");
 const Io = std.Io;
 const Stream = Io.net.Stream;
 const http = std.http;
+const Allocator = std.mem.Allocator;
 
 pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
     const io = init.io;
 
     const address = try std.Io.net.IpAddress.parse(
@@ -28,11 +30,15 @@ pub fn main(init: std.process.Init) !void {
     while (true) {
         const stream = try listener.accept(io);
 
-        handleConnection(io, stream);
+        handleConnection(io, stream, gpa);
     }
 }
 
-fn handleConnection(io: Io, stream: Stream) void {
+fn handleConnection(
+    io: Io,
+    stream: Stream,
+    allocator: Allocator,
+) void {
     defer stream.close(io);
 
     var read_buffer: [4096]u8 = undefined;
@@ -54,7 +60,7 @@ fn handleConnection(io: Io, stream: Stream) void {
         return;
     };
 
-    router.dispatch(&request) catch |err| {
+    router.dispatch(&request, allocator) catch |err| {
         std.debug.print(
             "Failed to dispatch HTTP request: {s}\n",
             .{@errorName(err)},

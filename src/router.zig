@@ -1,4 +1,13 @@
 const std = @import("std");
+const Allocator = std.mem.Allocator;
+
+const max_body_size: usize = 1024 * 1024;
+const read_chunk_size: usize = 4096;
+
+const content_type_header = std.http.Header{
+    .name = "content-type",
+    .value = "text/plain; charset=utf-8",
+};
 
 const Route = struct {
     method: std.http.Method,
@@ -50,9 +59,13 @@ const router = [_]Route{
         .path = "/about",
         .body = "Zig 0.17.0 HTTP Server",
     },
+    .{
+        .method = .POST,
+        .path = "/api/echo",
+    },
 };
 
-pub fn dispatch(request: *std.http.Server.Request) !void {
+pub fn dispatch(request: *std.http.Server.Request, allocator: Allocator) !void {
     const method = request.head.method;
     const path = request.head.target;
 
@@ -174,6 +187,20 @@ pub fn dispatch(request: *std.http.Server.Request) !void {
         return;
     }
 
+    if (std.mem.eql(u8, path, "/api/echo")) {
+        if (method == .POST) {
+            try handlePost(request, allocator);
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "POST",
+            );
+        }
+        return;
+    }
+
     try sendResponse(
         request,
         .not_found,
@@ -188,11 +215,6 @@ fn sendResponse(
     body: []const u8,
     allow: ?[]const u8,
 ) !void {
-    const content_type: std.http.Header = .{
-        .name = "Content-type",
-        .value = "text/plain; charset=utf-8",
-    };
-
     if (allow) |allow_value| {
         const allow_header: std.http.Header = .{
             .name = "allow",
@@ -200,7 +222,7 @@ fn sendResponse(
         };
 
         const headers = [_]std.http.Header{
-            content_type,
+            content_type_header,
             allow_header,
         };
 
@@ -211,7 +233,7 @@ fn sendResponse(
         });
     } else {
         const headers = [_]std.http.Header{
-            content_type,
+            content_type_header,
         };
 
         try request.respond(body, .{
@@ -301,4 +323,52 @@ fn handleApiUser(
     };
 
     try sendJsonResponse(request, response);
+}
+
+fn handlePost(
+    request: *std.http.Server.Request,
+    allocator: Allocator,
+) !void {
+    var body_buffer: [read_chunk_size]u8 = undefined;
+
+    var body_reader = try request.readerExpectContinue(
+        &body_buffer,
+    );
+
+    var body = std.ArrayList(u8).empty;
+    defer body.deinit(allocator);
+
+    var chunk: [read_chunk_size]u8 = undefined;
+
+    while (true) {
+        const n = try body_reader.readSliceShort(&chunk);
+
+        if (n == 0) {
+            break;
+        }
+
+        if (n > max_body_size - body.items.len) {
+            try request.respond(
+                "Request body is too large",
+                .{
+                    .status = .payload_too_large,
+                    .extra_headers = &.{content_type_header},
+                },
+            );
+            return;
+        }
+
+        try body.appendSlice(
+            allocator,
+            chunk[0..n],
+        );
+    }
+
+    try request.respond(
+        body.items,
+        .{
+            .status = .ok,
+            .extra_headers = &.{content_type_header},
+        },
+    );
 }
