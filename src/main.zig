@@ -54,7 +54,7 @@ fn handleConnection(io: Io, stream: Stream) void {
         return;
     };
 
-    router.dispathc(&request) catch |err| {
+    router.dispatch(&request) catch |err| {
         std.debug.print(
             "Failed to dispatch HTTP request: {s}\n",
             .{@errorName(err)},

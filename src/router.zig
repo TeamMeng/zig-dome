@@ -6,6 +6,29 @@ const Route = struct {
     body: []const u8,
 };
 
+const HelloResponse = struct {
+    message: []const u8,
+    version: []const u8,
+};
+
+const InfoResponse = struct {
+    name: []const u8,
+    version: []const u8,
+    status: []const u8,
+    description: []const u8,
+};
+
+const User = struct {
+    id: u32,
+    name: []const u8,
+    active: bool,
+};
+
+const UserResponse = struct {
+    users: []const User,
+    total: usize,
+};
+
 const router = [_]Route{
     .{
         .method = .GET,
@@ -28,6 +51,136 @@ const router = [_]Route{
         .body = "Zig 0.17.0 HTTP Server",
     },
 };
+
+pub fn dispatch(request: *std.http.Server.Request) !void {
+    const method = request.head.method;
+    const path = request.head.target;
+
+    if (std.mem.eql(u8, path, "/")) {
+        if (method == .GET) {
+            try sendResponse(
+                request,
+                .ok,
+                "Welcome to Zig HTTP Server",
+                null,
+            );
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "/hello")) {
+        if (method == .GET) {
+            try sendResponse(
+                request,
+                .ok,
+                "Hello from Zig HTTP Server",
+                null,
+            );
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "/health")) {
+        if (method == .GET) {
+            try sendResponse(
+                request,
+                .ok,
+                "OK",
+                null,
+            );
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "/about")) {
+        if (method == .GET) {
+            try sendResponse(
+                request,
+                .ok,
+                "Zig version 0.17.0",
+                null,
+            );
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "/api/hello")) {
+        if (method == .GET) {
+            try handleApiHello(request);
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "/api/info")) {
+        if (method == .GET) {
+            try handleApiInfo(request);
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    if (std.mem.eql(u8, path, "/api/users")) {
+        if (method == .GET) {
+            try handleApiUser(request);
+        } else {
+            try sendResponse(
+                request,
+                .method_not_allowed,
+                "Method Not Allowed",
+                "GET",
+            );
+        }
+        return;
+    }
+
+    try sendResponse(
+        request,
+        .not_found,
+        "Not Found",
+        null,
+    );
+}
 
 fn sendResponse(
     request: *std.http.Server.Request,
@@ -69,43 +222,83 @@ fn sendResponse(
     }
 }
 
-pub fn dispathc(request: *std.http.Server.Request) !void {
-    var path_exists = false;
+fn sendJsonResponse(
+    request: *std.http.Server.Request,
+    value: anytype,
+) !void {
+    var buffer: [4096]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
 
-    for (router) |route| {
-        if (!std.mem.eql(
-            u8,
-            request.head.target,
-            route.path,
-        )) {
-            continue;
-        }
+    try std.json.Stringify.value(value, .{}, &writer);
 
-        path_exists = true;
+    const body = writer.buffered();
 
-        if (request.head.method == route.method) {
-            return sendResponse(
-                request,
-                .ok,
-                route.body,
-                null,
-            );
-        }
-    }
+    const headers = [_]std.http.Header{
+        .{
+            .name = "Content_type",
+            .value = "application/json; charset=utf-8",
+        },
+    };
 
-    if (path_exists) {
-        return sendResponse(
-            request,
-            .method_not_allowed,
-            "405 Method Not Allowed",
-            "GET",
-        );
-    }
-
-    return sendResponse(
-        request,
-        .not_found,
-        "404 Not Found",
-        null,
+    try request.respond(
+        body,
+        .{
+            .status = .ok,
+            .extra_headers = &headers,
+            .keep_alive = false,
+        },
     );
+}
+
+fn handleApiHello(
+    request: *std.http.Server.Request,
+) !void {
+    const response = HelloResponse{
+        .message = "Hello from Zig",
+        .version = "0.17.0",
+    };
+
+    try sendJsonResponse(request, response);
+}
+
+fn handleApiInfo(
+    request: *std.http.Server.Request,
+) !void {
+    const response = InfoResponse{
+        .name = "Zig Http Server",
+        .version = "0.17.0",
+        .status = "running",
+        .description = "A lightweight Http Server Written in Zig",
+    };
+
+    try sendJsonResponse(request, response);
+}
+
+fn handleApiUser(
+    request: *std.http.Server.Request,
+) !void {
+    const users = [_]User{
+        .{
+            .id = 1,
+            .name = "Alice",
+            .active = true,
+        },
+        .{
+            .id = 2,
+            .name = "Bob",
+            .active = false,
+        },
+        .{
+            .id = 3,
+            .name = "Charlie",
+            .active = true,
+        },
+    };
+
+    const response = UserResponse{
+        .users = users[0..],
+        .total = users.len,
+    };
+
+    try sendJsonResponse(request, response);
 }
